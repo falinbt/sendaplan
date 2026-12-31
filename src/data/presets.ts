@@ -24,6 +24,7 @@ import {
   buildWaymarkedTrailsLink,
   buildWikilocSearchLink,
 } from '../utils/links';
+import { type CompactCoord, DEMO_GUADARRAMA_TRACKS } from './demoTracks';
 
 export interface QuickPreset {
   id: string;
@@ -285,123 +286,27 @@ export const QUICK_PRESETS: QuickPreset[] = [
   },
 ];
 
-function interpolateWaypoints(
-  anchors: Array<{ lat: number; lon: number; ele: number }>,
-  stepsPerSegment = 6,
-  jitter = 0.0008
-): TrackPoint[] {
-  const raw: Array<{ lat: number; lon: number; ele: number }> = [];
-  for (let i = 0; i < anchors.length - 1; i++) {
-    const a = anchors[i];
-    const b = anchors[i + 1];
-    for (let s = 0; s < stepsPerSegment; s++) {
-      const t = s / stepsPerSegment;
-      const wave = Math.sin(t * Math.PI) * jitter * (i % 2 === 0 ? 1 : -1);
-      const eleWave = Math.sin(t * Math.PI) * 18 * (i % 2 === 0 ? 1 : -0.6);
-      raw.push({
-        lat: a.lat + (b.lat - a.lat) * t + wave,
-        lon: a.lon + (b.lon - a.lon) * t - wave * 0.7,
-        ele: a.ele + (b.ele - a.ele) * t + eleWave,
-      });
-    }
-  }
-  raw.push(anchors[anchors.length - 1]);
+function expandCompactTrack(coords: CompactCoord[]): TrackPoint[] {
+  const raw = coords.map(([lat, lon, ele]) => ({ lat, lon, ele }));
   return enrichTrackDistances(raw);
 }
 
 /**
- * Rich, realistic preloaded example route with potable vs non-potable water, highlights,
- * paid attraction warning, trail verification report, and clickable links to everything.
+ * Rich, realistic preloaded example route with REAL OpenStreetMap hiking-mountain & trekking tracks
+ * fetched from BRouter (SRTM elevation), potable vs non-potable water, highlights, paid attraction
+ * warning, trail verification report, and clickable links to everything.
  */
 export function buildPreloadedDemoRoute(): PlannedRoute {
   const cercedilla = SPANISH_MOUNTAIN_PLACES[0];
   const rascafria = SPANISH_MOUNTAIN_PLACES[1];
   const miraflores = SPANISH_MOUNTAIN_PLACES[2];
 
-  const s1TrailPoints = interpolateWaypoints(
-    [
-      { lat: 40.7412, lon: -4.0564, ele: 1188 },
-      { lat: 40.7585, lon: -4.0578, ele: 1345 },
-      { lat: 40.7745, lon: -4.0562, ele: 1580 },
-      { lat: 40.7938, lon: -4.0548, ele: 1796 },
-      { lat: 40.8124, lon: -4.0355, ele: 1730 },
-      { lat: 40.8385, lon: -3.9895, ele: 1595 },
-      { lat: 40.8692, lon: -3.9382, ele: 1390 },
-      { lat: 40.8881, lon: -3.8878, ele: 1170 },
-      { lat: 40.9047, lon: -3.8789, ele: 1163 },
-    ],
-    6,
-    0.0012
-  );
-
-  const s1RoadPoints = interpolateWaypoints(
-    [
-      { lat: 40.7412, lon: -4.0564, ele: 1188 },
-      { lat: 40.7521, lon: -4.0285, ele: 1310 },
-      { lat: 40.7851, lon: -4.0042, ele: 1858 },
-      { lat: 40.8152, lon: -3.9635, ele: 1830 },
-      { lat: 40.8545, lon: -3.9212, ele: 1460 },
-      { lat: 40.8881, lon: -3.8878, ele: 1170 },
-      { lat: 40.9047, lon: -3.8789, ele: 1163 },
-    ],
-    6,
-    0.0005
-  );
-
-  const s2TrailPoints = interpolateWaypoints(
-    [
-      { lat: 40.9047, lon: -3.8789, ele: 1163 },
-      { lat: 40.8923, lon: -3.8902, ele: 1140 },
-      { lat: 40.8758, lon: -3.8712, ele: 1275 },
-      { lat: 40.8542, lon: -3.8488, ele: 1520 },
-      { lat: 40.8318, lon: -3.8315, ele: 1796 },
-      { lat: 40.8245, lon: -3.8092, ele: 1620 },
-      { lat: 40.8172, lon: -3.7904, ele: 1365 },
-      { lat: 40.8136, lon: -3.7676, ele: 1147 },
-    ],
-    6,
-    0.0011
-  );
-
-  const s2RoadPoints = interpolateWaypoints(
-    [
-      { lat: 40.9047, lon: -3.8789, ele: 1163 },
-      { lat: 40.8812, lon: -3.8542, ele: 1260 },
-      { lat: 40.8581, lon: -3.8398, ele: 1495 },
-      { lat: 40.8318, lon: -3.8315, ele: 1796 },
-      { lat: 40.8225, lon: -3.7985, ele: 1480 },
-      { lat: 40.8136, lon: -3.7676, ele: 1147 },
-    ],
-    6,
-    0.0004
-  );
-
-  const s3TrailPoints = interpolateWaypoints(
-    [
-      { lat: 40.8136, lon: -3.7676, ele: 1147 },
-      { lat: 40.7932, lon: -3.8054, ele: 1290 },
-      { lat: 40.7748, lon: -3.8542, ele: 1185 },
-      { lat: 40.7582, lon: -3.9085, ele: 1260 },
-      { lat: 40.7568, lon: -3.9632, ele: 1425 },
-      { lat: 40.7485, lon: -4.0112, ele: 1320 },
-      { lat: 40.7412, lon: -4.0564, ele: 1188 },
-    ],
-    6,
-    0.0012
-  );
-
-  const s3RoadPoints = interpolateWaypoints(
-    [
-      { lat: 40.8136, lon: -3.7676, ele: 1147 },
-      { lat: 40.7792, lon: -3.8115, ele: 1030 },
-      { lat: 40.7448, lon: -3.8792, ele: 960 },
-      { lat: 40.7325, lon: -3.9495, ele: 1120 },
-      { lat: 40.7311, lon: -3.9988, ele: 1203 },
-      { lat: 40.7412, lon: -4.0564, ele: 1188 },
-    ],
-    6,
-    0.0005
-  );
+  const s1TrailPoints = expandCompactTrack(DEMO_GUADARRAMA_TRACKS.s1Trail);
+  const s1RoadPoints = expandCompactTrack(DEMO_GUADARRAMA_TRACKS.s1Road);
+  const s2TrailPoints = expandCompactTrack(DEMO_GUADARRAMA_TRACKS.s2Trail);
+  const s2RoadPoints = expandCompactTrack(DEMO_GUADARRAMA_TRACKS.s2Road);
+  const s3TrailPoints = expandCompactTrack(DEMO_GUADARRAMA_TRACKS.s3Trail);
+  const s3RoadPoints = expandCompactTrack(DEMO_GUADARRAMA_TRACKS.s3Road);
 
   const makeVariant = (points: TrackPoint[], mode: 'trail' | 'road', surfaceSummary: string) => {
     const stats = computeTrackStats(points);
@@ -415,7 +320,7 @@ export function buildPreloadedDemoRoute(): PlannedRoute {
       estimatedMinutes: mins,
       mideEffort: calculateMideEffort(mins, stats.elevationGainM),
       surfaceSummary,
-      source: 'demo' as const,
+      source: 'brouter' as const,
     };
   };
 

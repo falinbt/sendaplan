@@ -79,10 +79,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               APIs gratuitas activas sin clave:
             </div>
             <ul className="list-disc space-y-0.5 pl-4 text-emerald-900/85">
+              <li>Senderos reales de montaña (3D): BRouter (hiking-mountain / trekking)</li>
+              <li>Alternativa a pie real: OpenStreetMap Foot (FOSSGIS)</li>
               <li>Mapas: OpenTopoMap y OpenStreetMap</li>
               <li>Búsqueda de pueblos: Nominatim (OSM)</li>
-              <li>Alternativa pista/carretera: OSRM</li>
-              <li>Waypoints (agua, refugios, tiendas): Overpass API</li>
+              <li>Waypoints (potables, no potables, 5 km): Overpass API</li>
               <li>Previsión meteorológica y elevación: Open-Meteo</li>
             </ul>
           </div>

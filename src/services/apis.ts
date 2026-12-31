@@ -201,19 +201,82 @@ export async function fetchOpenMeteoElevations(
   }
 }
 
+/**
+ * BRouter public OSM routing server (free, no API key, CORS enabled, real SRTM 3D elevation!)
+ * - 'hiking-mountain': Real mountain trails, GR/PR paths, forest tracks
+ * - 'trekking': Easier tracks, smooth forest roads and quiet lanes
+ * - 'shortest': Shortest walkable path fallback
+ */
+export async function fetchBRouterRoute(
+  waypoints: Array<{ lat: number; lon: number }>,
+  profile: 'hiking-mountain' | 'trekking' | 'shortest' = 'hiking-mountain'
+): Promise<TrackPoint[] | null> {
+  if (waypoints.length < 2) return null;
+
+  const tryFetch = async (pts: Array<{ lat: number; lon: number }>): Promise<TrackPoint[] | null> => {
+    try {
+      const lonlats = pts.map((w) => `${w.lon.toFixed(5)},${w.lat.toFixed(5)}`).join('|');
+      const url = `https://brouter.de/brouter?lonlats=${lonlats}&profile=${profile}&alternativeidx=0&format=geojson`;
+      const res = await fetchWithTimeout(url, { headers: { Accept: 'application/json' } }, 14000);
+      if (!res.ok) return null;
+      const json = await res.json();
+      const coords: number[][] | undefined = json?.features?.[0]?.geometry?.coordinates;
+      if (!coords || coords.length < 2) return null;
+
+      // Preserve crisp trail geometry (up to ~300 points per stage so every bend hugs the OSM path)
+      const maxPts = 300;
+      const step = Math.max(1, Math.floor(coords.length / maxPts));
+      const sampled = coords.filter((_, idx) => idx === 0 || idx === coords.length - 1 || idx % step === 0);
+
+      // Lightly smooth raw SRTM micro-jitter (3-point moving average) for realistic elevation gain
+      const rawElevs = sampled.map((c) => (typeof c[2] === 'number' ? c[2] : 900));
+      const smoothElevs = rawElevs.map((v, i, arr) =>
+        i === 0 || i === arr.length - 1 ? v : (arr[i - 1] + v * 2 + arr[i + 1]) / 4
+      );
+
+      return enrichTrackDistances(
+        sampled.map((c, idx) => ({
+          lat: c[1],
+          lon: c[0],
+          ele: smoothElevs[idx],
+        }))
+      );
+    } catch {
+      return null;
+    }
+  };
+
+  const fullResult = await tryFetch(waypoints);
+  if (fullResult) return fullResult;
+
+  // If an intermediate via-point sat off a mapped trail (BRouter 400), retry snapping cleanly between endpoints
+  if (waypoints.length > 2) {
+    const startEnd = [waypoints[0], waypoints[waypoints.length - 1]];
+    if (haversineKm(startEnd[0].lat, startEnd[0].lon, startEnd[1].lat, startEnd[1].lon) > 0.4) {
+      return tryFetch(startEnd);
+    }
+  }
+  return null;
+}
+
+/**
+ * FOSSGIS OpenStreetMap real Foot Router (routing.openstreetmap.de/routed-foot) + Open-Meteo elevation
+ * Unlike router.project-osrm.org (which only runs driving), FOSSGIS runs the real OSM foot/hiking graph!
+ */
 export async function fetchOsrmRoute(
   waypoints: Array<{ lat: number; lon: number }>
 ): Promise<TrackPoint[] | null> {
+  if (waypoints.length < 2) return null;
   try {
     const coordStr = waypoints.map((w) => `${w.lon.toFixed(5)},${w.lat.toFixed(5)}`).join(';');
-    const url = `https://router.project-osrm.org/route/v1/foot/${coordStr}?overview=full&geometries=geojson`;
-    const res = await fetchWithTimeout(url, undefined, 7000);
+    const url = `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${coordStr}?overview=full&geometries=geojson`;
+    const res = await fetchWithTimeout(url, undefined, 11000);
     if (!res.ok) return null;
     const data = await res.json();
     const coords: number[][] | undefined = data?.routes?.[0]?.geometry?.coordinates;
     if (!coords || coords.length < 2) return null;
 
-    const step = Math.max(1, Math.floor(coords.length / 120));
+    const step = Math.max(1, Math.floor(coords.length / 260));
     const sampled = coords
       .filter((_, idx) => idx === 0 || idx === coords.length - 1 || idx % step === 0)
       .map((c) => ({ lat: c[1], lon: c[0] }));

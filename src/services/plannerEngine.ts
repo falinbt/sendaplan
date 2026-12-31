@@ -30,6 +30,7 @@ import {
 import { buildAdaptiveGearChecklist } from '../utils/gear';
 import { buildGoogleMapsLink, buildOsmLink, buildPoiLinks } from '../utils/links';
 import {
+  fetchBRouterRoute,
   fetchOpenMeteoElevations,
   fetchOpenMeteoWeather,
   fetchOrsRoute,
@@ -780,19 +781,20 @@ export async function generatePlannedRoute(
     ];
 
     if (isSingleDayLoop) {
-      const rLat = Math.max(0.014, totalTargetKm / (2 * Math.PI * 1.25) / 111);
+      const rLat = Math.max(0.012, totalTargetKm / (2 * Math.PI * 1.45) / 111);
       const rLon = rLat / Math.cos((prevPoint.lat * Math.PI) / 180);
       const dir = answers.loop_direction === 'counterclockwise' ? -1 : 1;
       stageWaypoints = [
         { lat: prevPoint.lat, lon: prevPoint.lon },
         detourForStage
           ? { lat: detourForStage.lat, lon: detourForStage.lon }
-          : { lat: prevPoint.lat + rLat * 1.1, lon: prevPoint.lon + rLon * 0.85 * dir },
-        { lat: prevPoint.lat + rLat * 0.55, lon: prevPoint.lon - rLon * 0.9 * dir },
+          : { lat: prevPoint.lat + rLat * 1.05, lon: prevPoint.lon + rLon * 0.75 * dir },
+        { lat: prevPoint.lat + rLat * 0.5, lon: prevPoint.lon - rLon * 0.85 * dir },
         { lat: prevPoint.lat, lon: prevPoint.lon },
       ];
     }
 
+    // 1) Trail variant (REAL OSM mountain trails!): ORS (if key) -> BRouter hiking-mountain -> FOSSGIS OSM Foot -> offline fallback
     let trailPoints: TrackPoint[] | null = null;
     let trailSource: RouteVariant['source'] = 'demo';
 
@@ -803,7 +805,22 @@ export async function generatePlannedRoute(
         usedLiveRouting = true;
       }
     }
+    if (!trailPoints) {
+      trailPoints = await fetchBRouterRoute(stageWaypoints, 'hiking-mountain');
+      if (trailPoints) {
+        trailSource = 'brouter';
+        usedLiveRouting = true;
+      }
+    }
+    if (!trailPoints) {
+      trailPoints = await fetchOsrmRoute(stageWaypoints);
+      if (trailPoints) {
+        trailSource = 'osrm';
+        usedLiveRouting = true;
+      }
+    }
 
+    // 2) Road / Easy Track variant (REAL OSM paths/tracks!): ORS foot-walking -> BRouter trekking/shortest -> FOSSGIS OSM Foot
     let roadPoints: TrackPoint[] | null = null;
     let roadSource: RouteVariant['source'] = 'demo';
 
@@ -815,18 +832,24 @@ export async function generatePlannedRoute(
       }
     }
     if (!roadPoints) {
-      const osrmCandidate = await fetchOsrmRoute(stageWaypoints);
-      const straight = haversineKm(prevPoint.lat, prevPoint.lon, dest.point.lat, dest.point.lon);
-      if (osrmCandidate) {
-        const osrmDist = osrmCandidate[osrmCandidate.length - 1]?.distKm || 0;
-        if (isSingleDayLoop || straight < 1 || osrmDist <= Math.max(avgStageKm * 1.9, straight * 3.0)) {
-          roadPoints = osrmCandidate;
-          roadSource = 'osrm';
-          usedLiveRouting = true;
-        }
+      roadPoints = await fetchBRouterRoute(stageWaypoints, 'trekking');
+      if (!roadPoints) {
+        roadPoints = await fetchBRouterRoute(stageWaypoints, 'shortest');
+      }
+      if (roadPoints) {
+        roadSource = 'brouter';
+        usedLiveRouting = true;
+      }
+    }
+    if (!roadPoints) {
+      roadPoints = await fetchOsrmRoute(stageWaypoints);
+      if (roadPoints) {
+        roadSource = 'osrm';
+        usedLiveRouting = true;
       }
     }
 
+    // Offline emergency fallback ONLY if all real OSM routing engines are unreachable
     if (!trailPoints) {
       usedDemoRouting = true;
       trailPoints = await buildSyntheticTrack(
@@ -877,8 +900,12 @@ export async function generatePlannedRoute(
       mideEffort: calculateMideEffort(trailMins, trailStats.elevationGainM),
       surfaceSummary:
         trailSource === 'ors'
-          ? 'OpenRouteService (foot-hiking: senderos prioritarios)'
-          : 'Prioridad senderos de montaña y caminos públicos (elevación real Open-Meteo)',
+          ? 'Senderos reales OSM · OpenRouteService (foot-hiking)'
+          : trailSource === 'brouter'
+          ? 'Senderos reales OSM · BRouter (perfil hiking-mountain + SRTM)'
+          : trailSource === 'osrm'
+          ? 'Caminos y senderos reales · OpenStreetMap Foot (FOSSGIS)'
+          : 'Sin conexión a servidor de rutas (trazado orientativo)',
       source: trailSource,
     };
 
@@ -891,11 +918,13 @@ export async function generatePlannedRoute(
       estimatedMinutes: roadMins,
       mideEffort: calculateMideEffort(roadMins, roadStats.elevationGainM),
       surfaceSummary:
-        roadSource === 'osrm'
-          ? 'Alternativa más suave por pista/carretera (OSRM)'
+        roadSource === 'brouter'
+          ? 'Pista / camino más suave · BRouter (perfil trekking OSM)'
+          : roadSource === 'osrm'
+          ? 'Alternativa a pie más directa · OpenStreetMap Foot'
           : roadSource === 'ors'
-          ? 'Alternativa más suave (OpenRouteService foot-walking)'
-          : 'Alternativa más suave por pista forestal y caminos cómodos',
+          ? 'Alternativa más suave · OpenRouteService (foot-walking)'
+          : 'Sin conexión a servidor de rutas (trazado orientativo)',
       source: roadSource,
     };
 

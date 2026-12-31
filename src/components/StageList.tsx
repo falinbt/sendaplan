@@ -127,10 +127,10 @@ export const StageList: React.FC<StageListProps> = ({
                 }`}
               >
                 {route.dataMode === 'live'
-                  ? 'APIs en vivo'
+                  ? 'Senderos reales OSM'
                   : route.dataMode === 'hybrid'
-                  ? 'Modo híbrido'
-                  : 'Ejemplo / Demo'}
+                  ? 'Senderos OSM (híbrido)'
+                  : 'Ejemplo OSM real'}
               </span>
             </div>
             {isEditingName ? (

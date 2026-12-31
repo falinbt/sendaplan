@@ -99,7 +99,7 @@ export interface RouteVariant {
   estimatedMinutes: number;
   mideEffort: number; // 1-5 scale
   surfaceSummary: string;
-  source: 'ors' | 'osrm' | 'demo';
+  source: 'brouter' | 'ors' | 'osrm' | 'demo';
 }
 
 export interface Stage {
